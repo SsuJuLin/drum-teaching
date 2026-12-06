@@ -521,7 +521,7 @@ input[type=date].form-input,input[type=time].form-input,input[type=month].form-i
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"><button class="chip" onclick="document.getElementById('leave-note').value='颱風假'">颱風假</button><button class="chip" onclick="document.getElementById('leave-note').value='出差'">出差</button><button class="chip" onclick="document.getElementById('leave-note').value='演出'">演出</button><button class="chip" onclick="document.getElementById('leave-note').value='生病'">生病</button></div>
         <input class="form-input" id="leave-note" placeholder="可以自己輸入"></div>
       <div style="font-size:12px;color:var(--text3);margin:-4px 0 14px;line-height:1.6;">期間內的課會標記為「老師停課」（不算學生請假、不需補課），期間也無法新增約課或補課。</div>
-      <div class="form-label" style="margin-bottom:8px;">已登記的請假</div>
+      <div class="form-label" style="margin-bottom:8px;">已登記的請假（前後兩個月）</div>
       <div id="leave-list"></div>
     </div>
     <div class="sheet-footer">
@@ -1086,8 +1086,9 @@ let gTokenClient=null,gToken=null,gExp=0;
 try{const g=JSON.parse(localStorage.getItem('gcal_token')||'null');if(g){gToken=g.t;gExp=g.e;}}catch(e){}
 function gcalValid(){return !!gToken&&Date.now()<gExp-60000;}
 // ── Google 長期登入（透過 Cloudflare Worker 換 refresh token）──
-const APP_VERSION='2026.11.25-1';
+const APP_VERSION='2026.11.29-1';
 const CHANGELOG=[
+  {v:'2026.11.29-1',items:['最新動態的打卡地點不再顯示「已下班」','請假頁的「已登記的請假」改成顯示前後各兩個月的紀錄，已過去的用淡色顯示']},
   {v:'2026.11.25-1',items:['修正 iPhone 上滑動頁面時，下方選單列偶爾飄到畫面中間：選單列不再用位移置中，改用固定在畫面底部的方式']},
   {v:'2026.11.22-3',items:['最新動態的打卡：「有按下班」改成「已下班」（代表已記錄到實際下班時間，手動按或捷徑偵測離開都算）']},
   {v:'2026.11.22-2',items:['排泰順班改成選「開始時間」和「結束時間」，不再只有 30／60／90／120 分鐘']},
@@ -1925,13 +1926,14 @@ async function loadLeaves(){
   if(!box||!document.getElementById('sheet-leave').classList.contains('show')) return;
   box.innerHTML=`<div style="font-size:12px;color:var(--text3);">讀取中…</div>`;
   try{
-    const d=await gcal('GET','/events',null,[['privateExtendedProperty','kind=teacherLeave'],['timeMin',twISO(addDays(twToday(),-1),'00:00')],['singleEvents','true'],['orderBy','startTime'],['maxResults','20']]);
+    const d=await gcal('GET','/events',null,[['privateExtendedProperty','kind=teacherLeave'],['timeMin',twISO(addDays(twToday(),-61),'00:00')],['timeMax',twISO(addDays(twToday(),61),'00:00')],['singleEvents','true'],['orderBy','startTime'],['maxResults','100']]);
     const items=(d&&d.items||[]).filter(e=>e.status!=='cancelled');
-    box.innerHTML=items.length===0?`<div style="font-size:12px;color:var(--text3);">目前沒有已登記的請假</div>`:
+    box.innerHTML=items.length===0?`<div style="font-size:12px;color:var(--text3);">前後兩個月都沒有登記的請假</div>`:
       items.map(ev=>{
         const days=leaveDays(ev);const pr=ev.extendedProperties?.private||{};
         const n=parseInt(pr.count||'0');
-        return`<div class="rec-card" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;">
+        const isPast=days.length&&days[days.length-1]<twToday();
+        return`<div class="rec-card" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;${isPast?'opacity:.6;':''}">
           <div style="flex:1;min-width:0;">
             <div style="font-size:14px;font-weight:700;color:var(--text);">${leaveRangeText(ev)}</div>
             <div style="font-size:11px;color:var(--text3);">${pr.note?pr.note+' · ':''}取消了 ${n} 堂課</div>
@@ -3738,7 +3740,7 @@ async function renderFeed(){
       items=(d&&d.items||[]).filter(e=>e.status!=='cancelled'&&e.start?.dateTime).map(e=>{
         const pr=e.extendedProperties?.private||{};const a=evParts(e.start.dateTime),b=evParts(e.end.dateTime);
         const hrs=((new Date(e.end.dateTime)-new Date(e.start.dateTime))/3600000).toFixed(1);
-        return{at:e.start.dateTime,icon:'📍',title:`${(pr.place||'').replace(' Yamaha','')} ${a.hhmm}–${b.hhmm}`,sub:`${hrs}h・${pr.how||'打卡'}${pr.checkedOut==='1'?'・已下班':''}`,click:`openCheckinEdit('${e.id}')`};
+        return{at:e.start.dateTime,icon:'📍',title:`${(pr.place||'').replace(' Yamaha','')} ${a.hhmm}–${b.hhmm}`,sub:`${hrs}h・${pr.how||'打卡'}`,click:`openCheckinEdit('${e.id}')`};
       });
       // 健身也一起列進「地點」
       if(gymRows===null) await loadGym();
